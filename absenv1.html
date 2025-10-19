@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Absensi Siswa - SMPN 6 Kebumen</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .menu-active { background-color: #1d4ed8; color: white; }
+        .loader { border-top-color: #3498db; -webkit-animation: spin 1s linear infinite; animation: spin 1s linear infinite; }
+        @-webkit-keyframes spin { 0% { -webkit-transform: rotate(0deg); } 100% { -webkit-transform: rotate(360deg); } }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        /* Print Styles */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-area, #print-area * {
+                visibility: visible;
+            }
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+            }
+            .no-print {
+                display: none;
+            }
+            #kop-surat-print {
+                display: block !important;
+            }
+        }
+        #kop-surat-print {
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <!-- Container Utama -->
+    <div id="app" class="min-h-screen flex flex-col">
+
+        <!-- Header -->
+        <header class="bg-white shadow-md p-4 flex justify-between items-center no-print">
+            <div class="flex items-center space-x-4">
+                <img src="https://i.ibb.co.com/hJFJmD5T/Desain-tanpa-judul-11.png" alt="Logo Sekolah" class="h-12 w-12">
+                <div>
+                    <h1 class="text-xl font-bold text-blue-800">Aplikasi Absensi Siswa</h1>
+                    <p class="text-sm text-gray-600">SMP Negeri 6 Kebumen</p>
+                </div>
+            </div>
+            <div id="user-info" class="text-right hidden">
+                <p class="font-semibold" id="guru-name-display"></p>
+                <p class="text-sm text-gray-500" id="guru-nip-display"></p>
+            </div>
+        </header>
+
+        <!-- Login Screen -->
+        <div id="login-screen" class="flex-grow flex items-center justify-center p-4">
+            <div class="w-full max-w-md bg-white p-8 rounded-xl shadow-lg border border-gray-200">
+                <div class="text-center mb-6">
+                    <img src="https://i.ibb.co.com/hJFJmD5T/Desain-tanpa-judul-11.png" alt="Logo" class="w-24 h-24 mx-auto mb-4">
+                    <h2 class="text-2xl font-bold text-gray-800">Selamat Datang</h2>
+                    <p class="text-gray-500">Silakan masuk sebagai Guru Piket</p>
+                </div>
+                <form id="login-form">
+                    <div class="mb-4">
+                        <label for="nama-guru" class="block text-sm font-medium text-gray-700 mb-1">Nama Guru</label>
+                        <input type="text" id="nama-guru" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500" placeholder="Masukkan nama lengkap" required>
+                    </div>
+                    <div class="mb-6">
+                        <label for="nip" class="block text-sm font-medium text-gray-700 mb-1">NIP</label>
+                        <input type="text" id="nip" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500" placeholder="Masukkan NIP (jika ada)">
+                    </div>
+                    <button type="submit" class="w-full bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors duration-300">
+                        Masuk Dashboard
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Main Content (Dashboard) -->
+        <main id="main-dashboard" class="flex-grow p-4 md:p-6 hidden">
+            <div class="max-w-7xl mx-auto">
+                <!-- Navigation -->
+                <nav class="bg-white rounded-lg shadow-md p-2 flex justify-center space-x-2 md:space-x-4 mb-6 no-print">
+                    <button data-target="absensi" class="menu-btn menu-active flex-1 md:flex-none text-center px-4 py-2 rounded-md font-semibold transition-colors duration-200">Absensi</button>
+                    <button data-target="rekapitulasi" class="menu-btn flex-1 md:flex-none text-center px-4 py-2 rounded-md font-semibold transition-colors duration-200 text-gray-600 hover:bg-blue-100">Rekapitulasi</button>
+                    <button data-target="database" class="menu-btn flex-1 md:flex-none text-center px-4 py-2 rounded-md font-semibold transition-colors duration-200 text-gray-600 hover:bg-blue-100">Database Siswa</button>
+                </nav>
+
+                <!-- Views Container -->
+                <div>
+                    <!-- Absensi View -->
+                    <div id="absensi-view" class="content-view">
+                        <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+                            <h2 id="absensi-title" class="text-2xl font-bold mb-4">Absensi Siswa Harian</h2>
+                             <!-- Holiday Warning -->
+                            <div id="holiday-warning" class="hidden bg-yellow-100 border-l-4 border-yellow-500 text-yellow-800 p-4 mb-4 rounded-md" role="alert">
+                                <p class="font-bold">Pemberitahuan</p>
+                                <p id="holiday-message"></p>
+                            </div>
+                            <div class="flex flex-col md:flex-row gap-4 mb-6 items-center">
+                                <div class="w-full md:w-1/3">
+                                    <label for="pilih-kelas" class="block text-sm font-medium text-gray-700">Pilih Kelas</label>
+                                    <select id="pilih-kelas" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md">
+                                        <option value="">-- Pilih Kelas --</option>
+                                    </select>
+                                </div>
+                                <div class="w-full md:w-auto mt-2 md:mt-6">
+                                     <button id="hadir-semua" class="w-full bg-green-500 text-white font-semibold py-2 px-4 rounded-lg hover:bg-green-600 transition-colors">Hadir Semua</button>
+                                </div>
+                                <div id="absensi-loader" class="hidden">
+                                    <div class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-8 w-8"></div>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="min-w-full divide-y divide-gray-200">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">No</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nama Siswa</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Keterangan</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="daftar-siswa" class="bg-white divide-y divide-gray-200">
+                                        <tr><td colspan="3" class="text-center py-4 text-gray-500">Pilih kelas untuk menampilkan daftar siswa.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="mt-6 flex justify-end">
+                                <button id="simpan-absensi" class="bg-blue-600 text-white font-semibold py-2 px-5 rounded-lg hover:bg-blue-700 transition-colors">Simpan</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Rekapitulasi View -->
+                    <div id="rekapitulasi-view" class="content-view hidden">
+                         <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+                            <div class="flex justify-between items-center mb-4">
+                                <h2 class="text-2xl font-bold">Rekapitulasi Absensi</h2>
+                                <button id="cetak-laporan" class="bg-gray-700 text-white font-semibold py-2 px-4 rounded-lg hover:bg-gray-800 transition-colors flex items-center gap-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5 4v3H4a2 2 0 00-2 2v6a2 2 0 002 2h1v-4a1 1 0 011-1h10a1 1 0 011 1v4h1a2 2 0 002-2V9a2 2 0 00-2-2h-1V4a2 2 0 00-2-2H7a2 2 0 00-2 2zm8 0H7v3h6V4zm0 8H7v4h6v-4z" clip-rule="evenodd" /></svg>
+                                    Cetak
+                                </button>
+                            </div>
+                            <div class="flex flex-col md:flex-row gap-4 mb-6">
+                                <select id="laporan-type" class="block w-full md:w-auto pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md">
+                                    <option value="harian">Laporan Harian</option>
+                                    <option value="bulanan">Laporan Bulanan</option>
+                                </select>
+                                <input type="date" id="laporan-tanggal" class="block w-full md:w-auto pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md">
+                            </div>
+
+                            <!-- Summary Cards -->
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                                <div class="bg-green-100 border-l-4 border-green-500 p-4 rounded-lg">
+                                    <h4 class="text-sm font-medium text-green-800">Hadir</h4>
+                                    <p id="rekap-hadir" class="text-3xl font-bold text-green-900">0</p>
+                                </div>
+                                <div class="bg-yellow-100 border-l-4 border-yellow-500 p-4 rounded-lg">
+                                    <h4 class="text-sm font-medium text-yellow-800">Sakit</h4>
+                                    <p id="rekap-sakit" class="text-3xl font-bold text-yellow-900">0</p>
+                                </div>
+                                <div class="bg-blue-100 border-l-4 border-blue-500 p-4 rounded-lg">
+                                    <h4 class="text-sm font-medium text-blue-800">Izin</h4>
+                                    <p id="rekap-izin" class="text-3xl font-bold text-blue-900">0</p>
+                                </div>
+                                <div class="bg-red-100 border-l-4 border-red-500 p-4 rounded-lg">
+                                    <h4 class="text-sm font-medium text-red-800">Alpa</h4>
+                                    <p id="rekap-alpa" class="text-3xl font-bold text-red-900">0</p>
+                                </div>
+                            </div>
+                            
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <div class="bg-gray-50 p-4 rounded-lg">
+                                    <h3 class="font-bold mb-2">Grafik Kehadiran</h3>
+                                    <canvas id="rekapChart"></canvas>
+                                </div>
+                                 <div class="bg-gray-50 p-4 rounded-lg" id="rekap-tabel-container">
+                                    <h3 class="font-bold mb-2">Detail Rekapitulasi per Kelas</h3>
+                                     <div class="overflow-x-auto max-h-96">
+                                         <table class="min-w-full divide-y divide-gray-200">
+                                            <thead class="bg-gray-100 sticky top-0">
+                                                <tr>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Kelas</th>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Hadir</th>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Sakit</th>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Izin</th>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Alpa</th>
+                                                    <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Aksi</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="rekap-tabel-body" class="bg-white divide-y divide-gray-200">
+                                                <!-- Data rekap akan diisi oleh JavaScript -->
+                                            </tbody>
+                                        </table>
+                                     </div>
+                                </div>
+                            </div>
+                         </div>
+                    </div>
+
+                    <!-- Database Siswa View -->
+                    <div id="database-view" class="content-view hidden">
+                        <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+                            <div class="flex flex-col md:flex-row justify-between items-center mb-4">
+                                <h2 class="text-2xl font-bold">Database Siswa</h2>
+                                <div class="flex items-center gap-2 mt-4 md:mt-0 flex-wrap">
+                                    <button id="tambah-siswa-btn" class="bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-blue-700">Tambah Siswa</button>
+                                    <label for="import-excel" class="bg-green-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-green-700 cursor-pointer">Import Excel</label>
+                                    <input type="file" id="import-excel" class="hidden" accept=".xls, .xlsx, .csv">
+                                    <button id="download-template-btn" class="bg-yellow-500 text-white font-semibold py-2 px-4 rounded-lg hover:bg-yellow-600">Download Template (.xls)</button>
+                                </div>
+                            </div>
+                            <!-- Filter Section -->
+                            <div class="flex flex-col md:flex-row gap-4 mb-4 p-4 bg-gray-50 rounded-lg">
+                                <div class="flex-grow">
+                                    <label for="search-siswa-input" class="block text-sm font-medium text-gray-700">Cari Siswa</label>
+                                    <input type="text" id="search-siswa-input" placeholder="Ketik nama atau NIS..." class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
+                                </div>
+                                <div class="w-full md:w-1/4">
+                                    <label for="filter-kelas-select" class="block text-sm font-medium text-gray-700">Filter Kelas</label>
+                                    <select id="filter-kelas-select" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md">
+                                        <option value="">Semua Kelas</option>
+                                    </select>
+                                </div>
+                            </div>
+                             <div class="overflow-x-auto">
+                                <table class="min-w-full divide-y divide-gray-200">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">No. Absen</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">NIS</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nama Siswa</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">L/P</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Kelas</th>
+                                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="database-siswa-body" class="bg-white divide-y divide-gray-200">
+                                       <!-- Data Siswa akan diisi oleh JavaScript -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+        
+        <!-- Footer -->
+        <footer class="text-center py-4 text-sm text-gray-500 no-print">
+            &copy; 2024 - Budi Setiyadi, S.Pd. | Instagram: <a href="https://www.instagram.com/bu_disetiyadi" target="_blank" class="text-blue-600 hover:underline">@bu_disetiyadi</a>
+        </footer>
+
+    </div>
+
+    <!-- Modal for Add/Edit Siswa -->
+    <div id="siswa-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden z-50">
+        <div class="relative top-20 mx-auto p-5 border w-full max-w-md shadow-lg rounded-md bg-white">
+            <div class="mt-3 text-center">
+                <h3 class="text-lg leading-6 font-medium text-gray-900" id="modal-title">Tambah Data Siswa</h3>
+                <div class="mt-2 px-7 py-3">
+                    <form id="siswa-form">
+                        <input type="hidden" id="siswa-id">
+                        <input type="text" id="no_absen" placeholder="No. Absen" class="mb-3 px-3 py-2 text-gray-700 bg-white rounded text-sm shadow focus:outline-none focus:ring w-full ease-linear transition-all duration-150" required>
+                        <input type="text" id="nis" placeholder="NIS" class="mb-3 px-3 py-2 text-gray-700 bg-white rounded text-sm shadow focus:outline-none focus:ring w-full ease-linear transition-all duration-150" required>
+                        <input type="text" id="nama_siswa" placeholder="Nama Siswa" class="mb-3 px-3 py-2 text-gray-700 bg-white rounded text-sm shadow focus:outline-none focus:ring w-full ease-linear transition-all duration-150" required>
+                        <select id="jenis_kelamin" class="mb-3 px-3 py-2 text-gray-700 bg-white rounded text-sm shadow focus:outline-none focus:ring w-full ease-linear transition-all duration-150" required>
+                            <option value="">Pilih Jenis Kelamin</option>
+                            <option value="L">Laki-laki</option>
+                            <option value="P">Perempuan</option>
+                        </select>
+                        <input type="text" id="kelas" placeholder="Kelas (Contoh: 7A)" class="mb-3 px-3 py-2 text-gray-700 bg-white rounded text-sm shadow focus:outline-none focus:ring w-full ease-linear transition-all duration-150" required>
+                    </form>
+                </div>
+                <div class="items-center px-4 py-3">
+                    <button id="simpan-siswa" class="px-4 py-2 bg-blue-500 text-white text-base font-medium rounded-md w-auto shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300">
+                        Simpan
+                    </button>
+                    <button id="tutup-modal" class="px-4 py-2 bg-gray-200 text-gray-800 text-base font-medium rounded-md w-auto shadow-sm hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-300 ml-2">
+                        Batal
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Area Cetak -->
+    <div id="print-area">
+        <div id="kop-surat-print" class="hidden mb-6">
+            <div class="border-b-4 border-black pb-2">
+                <div class="flex items-center space-x-4">
+                    <img src="https://i.ibb.co.com/5gHn6R7M/1760802596.png" alt="Logo Sekolah" class="h-24 w-24">
+                    <div class="text-center">
+                        <p class="font-bold text-lg">PEMERINTAH KABUPATEN KEBUMEN</p>
+                        <p class="font-bold text-lg">DINAS PENDIDIKAN, KEPEMUDAAN DAN OLAHRAGA</p>
+                        <p class="font-bold text-2xl">SMP NEGERI 6 KEBUMEN</p>
+                        <p class="font-semibold">Terakreditasi A</p>
+                        <p class="text-sm">Alamat : Desa Sumberadi Kotak Pos 24 Telp. 382971 Kebumen 54311</p>
+                        <p class="text-sm">Home Page : www.smpn6kebumen.sch.id, e-mail : smpn6kebumen@gmail.com</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="print-content" class="p-4">
+            <!-- Konten rekapitulasi untuk dicetak akan disalin ke sini -->
+        </div>
+    </div>
+
+    <script type="module">
+        // ===================================================================================
+        // KONFIGURASI PENTING
+        // Ganti dengan URL Web App dari Google Apps Script Anda setelah di-deploy
+        // ===================================================================================
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxA080kn3cBFWYAJNMF5_SLMT37s75EPumBBH0D0XkXtP73JalGGzhnU1hlw-B0PigXrg/exec"; 
+        
+        // State Aplikasi
+        let allStudents = [];
+        let currentClass = '';
+        let rekapChart;
+        let guruName = '';
+        let guruNip = '';
+        let isEditMode = false;
+        let editDate = null;
+
+
+        // Elemen DOM
+        const loginScreen = document.getElementById('login-screen');
+        const mainDashboard = document.getElementById('main-dashboard');
+        const loginForm = document.getElementById('login-form');
+        const userInfo = document.getElementById('user-info');
+        const guruNameDisplay = document.getElementById('guru-name-display');
+        const guruNipDisplay = document.getElementById('guru-nip-display');
+        const menuBtns = document.querySelectorAll('.menu-btn');
+        const contentViews = document.querySelectorAll('.content-view');
+        const kelasSelect = document.getElementById('pilih-kelas');
+        const daftarSiswaBody = document.getElementById('daftar-siswa');
+        const hadirSemuaBtn = document.getElementById('hadir-semua');
+        const simpanAbsensiBtn = document.getElementById('simpan-absensi');
+        const absensiLoader = document.getElementById('absensi-loader');
+        const absensiTitle = document.getElementById('absensi-title');
+        const databaseSiswaBody = document.getElementById('database-siswa-body');
+        const tambahSiswaBtn = document.getElementById('tambah-siswa-btn');
+        const siswaModal = document.getElementById('siswa-modal');
+        const tutupModalBtn = document.getElementById('tutup-modal');
+        const simpanSiswaBtn = document.getElementById('simpan-siswa');
+        const siswaForm = document.getElementById('siswa-form');
+        const modalTitle = document.getElementById('modal-title');
+        const importExcelInput = document.getElementById('import-excel');
+        const downloadTemplateBtn = document.getElementById('download-template-btn');
+        const rekapTabelBody = document.getElementById('rekap-tabel-body');
+
+        // Rekapitulasi Elements
+        const laporanTypeSelect = document.getElementById('laporan-type');
+        const laporanTanggalInput = document.getElementById('laporan-tanggal');
+        const cetakLaporanBtn = document.getElementById('cetak-laporan');
+        
+        // Database Filter Elements
+        const searchSiswaInput = document.getElementById('search-siswa-input');
+        const filterKelasSelect = document.getElementById('filter-kelas-select');
+
+        // Fungsi untuk interaksi dengan Google Apps Script
+        async function postData(action, data = {}) {
+            try {
+                if (SCRIPT_URL === "URL_GOOGLE_APPS_SCRIPT_ANDA") {
+                     throw new Error("Harap konfigurasikan URL Google Apps Script di dalam kode.");
+                }
+                const response = await fetch(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ action, ...data }),
+                });
+                const result = await response.json();
+                if (result.status === 'success') {
+                    return result.data;
+                } else {
+                    throw new Error(result.message);
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert(`Terjadi kesalahan: ${error.message}`);
+                return null;
+            }
+        }
+        
+        // --- Fungsi Navigasi & Tampilan ---
+        function showPage(targetId) {
+            contentViews.forEach(view => {
+                view.classList.toggle('hidden', view.id !== `${targetId}-view`);
+            });
+            menuBtns.forEach(btn => {
+                const isTarget = btn.dataset.target === targetId;
+                btn.classList.toggle('menu-active', isTarget);
+                if (!isTarget) {
+                    btn.classList.remove('bg-blue-600', 'text-white');
+                    btn.classList.add('text-gray-600', 'hover:bg-blue-100');
+                } else {
+                    btn.classList.add('menu-active');
+                }
+            });
+
+            if (targetId === 'rekapitulasi') {
+                fetchRekapData();
+            }
+
+            if (targetId !== 'absensi') {
+                resetEditMode();
+            }
+        }
+
+        function handleMenuClick(e) {
+            const target = e.currentTarget.dataset.target;
+            showPage(target);
+        }
+
+        function updateRekapUI(chartData, tableData) {
+            document.getElementById('rekap-hadir').textContent = chartData.hadir || 0;
+            document.getElementById('rekap-sakit').textContent = chartData.sakit || 0;
+            document.getElementById('rekap-izin').textContent = chartData.izin || 0;
+            document.getElementById('rekap-alpa').textContent = chartData.alpa || 0;
+    
+            renderRekapChart(chartData);
+            renderRekapTabel(tableData);
+        }
+
+        // Inisialisasi Aplikasi
+        function init() {
+            loginForm.addEventListener('submit', handleLogin);
+            menuBtns.forEach(btn => btn.addEventListener('click', handleMenuClick));
+            kelasSelect.addEventListener('change', displaySiswaByKelas);
+            hadirSemuaBtn.addEventListener('click', markAllHadir);
+            simpanAbsensiBtn.addEventListener('click', handleSaveOrUpdateAbsensi);
+            tambahSiswaBtn.addEventListener('click', () => openSiswaModal());
+            tutupModalBtn.addEventListener('click', () => siswaModal.classList.add('hidden'));
+            simpanSiswaBtn.addEventListener('click', saveSiswa);
+            importExcelInput.addEventListener('change', handleImportExcel);
+            downloadTemplateBtn.addEventListener('click', downloadXlsTemplate);
+            laporanTanggalInput.valueAsDate = new Date();
+            laporanTanggalInput.addEventListener('change', fetchRekapData);
+            laporanTypeSelect.addEventListener('change', () => {
+                const isDaily = laporanTypeSelect.value === 'harian';
+                document.querySelectorAll('.edit-absensi-btn').forEach(btn => {
+                    btn.style.display = isDaily ? 'inline-block' : 'none';
+                });
+                fetchRekapData();
+            });
+            cetakLaporanBtn.addEventListener('click', handlePrint);
+            searchSiswaInput.addEventListener('input', applySiswaFilters);
+            filterKelasSelect.addEventListener('change', applySiswaFilters);
+            
+            renderRekapChart({hadir: 0, sakit: 0, izin: 0, alpa: 0});
+        }
+        
+        async function handleLogin(e) {
+            e.preventDefault();
+            guruName = document.getElementById('nama-guru').value;
+            guruNip = document.getElementById('nip').value;
+            
+            if (guruName.trim() === '') {
+                alert('Nama Guru tidak boleh kosong!');
+                return;
+            }
+            
+            guruNameDisplay.textContent = guruName;
+            guruNipDisplay.textContent = `NIP: ${guruNip || '-'}`;
+            
+            loginScreen.classList.add('hidden');
+            mainDashboard.classList.remove('hidden');
+            userInfo.classList.remove('hidden');
+
+            await checkIfTodayIsHoliday();
+            loadInitialData();
+        }
+
+        async function checkIfTodayIsHoliday() {
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            const dateString = `${yyyy}${mm}${dd}`;
+
+            try {
+                // Using a proxy to avoid CORS issues if the API doesn't support it directly
+                const response = await fetch(`https://dayoffapi.vercel.app/api?date=${dateString}`);
+                const data = await response.json();
+
+                if (data.libur) {
+                    const warningDiv = document.getElementById('holiday-warning');
+                    const messageP = document.getElementById('holiday-message');
+                    
+                    messageP.textContent = `Hari ini adalah hari libur (${data.keterangan}). Presensi mungkin tidak dapat disimpan.`;
+                    warningDiv.classList.remove('hidden');
+                }
+            } catch (error) {
+                console.warn("Could not check for holiday from client-side:", error);
+            }
+        }
+
+        async function loadInitialData() {
+            absensiLoader.classList.remove('hidden');
+            const data = await postData('getInitialData');
+            absensiLoader.classList.add('hidden');
+            if (data) {
+                allStudents = data.students;
+                populateKelasSelects(data.classes);
+                populateDatabaseSiswa(allStudents);
+            }
+        }
+
+        // --- Bagian Absensi ---
+        function populateKelasSelects(classes) {
+            kelasSelect.innerHTML = '<option value="">-- Pilih Kelas --</option>';
+            filterKelasSelect.innerHTML = '<option value="">Semua Kelas</option>';
+            classes.forEach(c => {
+                const option1 = document.createElement('option');
+                option1.value = c;
+                option1.textContent = c;
+                kelasSelect.appendChild(option1);
+
+                const option2 = document.createElement('option');
+                option2.value = c;
+                option2.textContent = c;
+                filterKelasSelect.appendChild(option2);
+            });
+        }
+        
+        function displaySiswaByKelas() {
+            currentClass = kelasSelect.value;
+            if (!currentClass) {
+                daftarSiswaBody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-gray-500">Pilih kelas untuk menampilkan daftar siswa.</td></tr>';
+                return;
+            }
+            const siswaDiKelas = allStudents.filter(s => s.kelas === currentClass);
+            daftarSiswaBody.innerHTML = '';
+            if (siswaDiKelas.length === 0) {
+                daftarSiswaBody.innerHTML = `<tr><td colspan="3" class="text-center py-4 text-gray-500">Tidak ada data siswa untuk kelas ${currentClass}.</td></tr>`;
+                return;
+            }
+
+            siswaDiKelas.sort((a, b) => a.no_absen - b.no_absen).forEach((siswa) => {
+                const row = document.createElement('tr');
+                row.dataset.nis = siswa.nis;
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${siswa.no_absen}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${siswa.nama_siswa}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <div class="flex space-x-2">
+                            <button data-status="Hadir" class="status-btn w-16 text-sm py-1 px-3 rounded bg-green-500 text-white">Hadir</button>
+                            <button data-status="Sakit" class="status-btn w-16 text-sm py-1 px-3 rounded bg-gray-200 text-gray-700">Sakit</button>
+                            <button data-status="Izin" class="status-btn w-16 text-sm py-1 px-3 rounded bg-gray-200 text-gray-700">Izin</button>
+                            <button data-status="Alpa" class="status-btn w-16 text-sm py-1 px-3 rounded bg-gray-200 text-gray-700">Alpa</button>
+                        </div>
+                    </td>
+                `;
+                row.querySelectorAll('.status-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const parent = e.target.parentElement;
+                        parent.querySelectorAll('.status-btn').forEach(b => {
+                            b.classList.remove('bg-green-500', 'bg-yellow-500', 'bg-blue-500', 'bg-red-500', 'text-white');
+                            b.classList.add('bg-gray-200', 'text-gray-700');
+                        });
+                        const status = e.target.dataset.status;
+                        if(status === 'Hadir') e.target.classList.add('bg-green-500', 'text-white');
+                        else if(status === 'Sakit') e.target.classList.add('bg-yellow-500', 'text-white');
+                        else if(status === 'Izin') e.target.classList.add('bg-blue-500', 'text-white');
+                        else if(status === 'Alpa') e.target.classList.add('bg-red-500', 'text-white');
+                    });
+                });
+                daftarSiswaBody.appendChild(row);
+            });
+
+            if (isEditMode) {
+                loadAbsensiForEdit(currentClass, editDate);
+            }
+        }
+
+        function markAllHadir() {
+             daftarSiswaBody.querySelectorAll('.status-btn').forEach(btn => {
+                btn.classList.remove('bg-yellow-500', 'bg-blue-500', 'bg-red-500', 'text-white');
+                btn.classList.add('bg-gray-200', 'text-gray-700');
+                if (btn.dataset.status === 'Hadir') {
+                    btn.classList.add('bg-green-500', 'text-white');
+                }
+            });
+        }
+        
+        async function handleSaveOrUpdateAbsensi() {
+            if (!currentClass) {
+                alert('Silakan pilih kelas terlebih dahulu.');
+                return;
+            }
+            const absensiData = [];
+            const rows = document.querySelectorAll('#daftar-siswa tr');
+
+            if(rows.length === 0 || rows[0].children.length < 2) {
+                alert('Tidak ada siswa di kelas ini untuk diabsen.');
+                return;
+            }
+
+            for (const row of rows) {
+                const nis = row.dataset.nis;
+                const namaSiswa = row.cells[1].textContent;
+                const activeBtn = row.querySelector('.status-btn.text-white');
+                const status = activeBtn ? activeBtn.dataset.status : 'Hadir';
+                
+                absensiData.push({ nis, nama_siswa: namaSiswa, kelas: currentClass, status });
+            }
+
+            if (absensiData.length === 0) {
+                 alert('Tidak ada data absensi untuk disimpan.');
+                 return;
+            }
+
+            simpanAbsensiBtn.disabled = true;
+
+            try {
+                let result;
+                if (isEditMode) {
+                    simpanAbsensiBtn.textContent = 'Mengupdate...';
+                    result = await postData('updateAbsensi', {
+                        absensi: absensiData,
+                        guru: { name: guruName, nip: guruNip },
+                        tanggal: editDate
+                    });
+                } else {
+                    simpanAbsensiBtn.textContent = 'Menyimpan...';
+                    result = await postData('saveAbsensi', {
+                        absensi: absensiData,
+                        guru: { name: guruName, nip: guruNip }
+                    });
+                }
+
+                if (result) {
+                    alert(`Absensi berhasil ${isEditMode ? 'diperbarui' : 'disimpan'}!`);
+                    const rekapData = result.newData;
+                    updateRekapUI(rekapData.chartData, rekapData.tableData);
+                    showPage('rekapitulasi');
+                }
+            } catch (error) {
+                console.error("Gagal menyimpan absensi:", error);
+                alert(`Terjadi kesalahan: ${error.message}`);
+            } finally {
+                simpanAbsensiBtn.disabled = false;
+                resetEditMode();
+            }
+        }
+
+        function resetEditMode() {
+            isEditMode = false;
+            editDate = null;
+            simpanAbsensiBtn.textContent = 'Simpan';
+            simpanAbsensiBtn.classList.remove('bg-orange-500', 'hover:bg-orange-600');
+            simpanAbsensiBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+            absensiTitle.textContent = "Absensi Siswa Harian";
+            kelasSelect.disabled = false;
+            
+            // HANYA reset tampilan jika tidak dalam mode edit
+            if (!isEditMode) {
+                daftarSiswaBody.innerHTML = '<tr><td colspan="3" class="text-center py-4 text-gray-500">Pilih kelas untuk menampilkan daftar siswa.</td></tr>';
+                kelasSelect.value = "";
+                currentClass = "";
+            }
+        }
+
+        async function loadAbsensiForEdit(kelas, tanggal) {
+            absensiLoader.classList.remove('hidden');
+            const savedData = await postData('getAbsensiByDateAndClass', { tanggal, kelas });
+            absensiLoader.classList.add('hidden');
+
+            if (savedData) {
+                savedData.forEach(absen => {
+                    const row = daftarSiswaBody.querySelector(`tr[data-nis="${absen.nis}"]`);
+                    if (row) {
+                        const statusBtn = row.querySelector(`.status-btn[data-status="${absen.status}"]`);
+                        if (statusBtn) {
+                            statusBtn.click();
+                        }
+                    }
+                });
+            }
+        }
+        
+        function handleEditAbsensi(e) {
+            const kelas = e.target.dataset.kelas;
+            const tanggal = laporanTanggalInput.value;
+
+            isEditMode = true;
+            editDate = tanggal;
+
+            showPage('absensi');
+            
+            absensiTitle.textContent = `Edit Absensi Kelas ${kelas} - ${new Date(tanggal).toLocaleDateString('id-ID')}`;
+            simpanAbsensiBtn.textContent = 'Update Absensi';
+            simpanAbsensiBtn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+            simpanAbsensiBtn.classList.add('bg-orange-500', 'hover:bg-orange-600');
+            
+            kelasSelect.value = kelas;
+            kelasSelect.disabled = true; // Disable class selection during edit
+            displaySiswaByKelas();
+        }
+
+        // --- Bagian Rekapitulasi ---
+        async function fetchRekapData() {
+            const type = laporanTypeSelect.value;
+            const date = laporanTanggalInput.value;
+            if (!date) return;
+            const data = await postData('getRekap', { type, date });
+            if(data){
+                updateRekapUI(data.chartData, data.tableData);
+            }
+        }
+        
+        function renderRekapChart(data) {
+            const ctx = document.getElementById('rekapChart').getContext('2d');
+            const chartData = {
+                labels: ['Hadir', 'Sakit', 'Izin', 'Alpa'],
+                datasets: [{
+                    label: 'Jumlah Siswa',
+                    data: [data.hadir, data.sakit, data.izin, data.alpa],
+                    backgroundColor: [
+                        'rgba(22, 163, 74, 0.7)',
+                        'rgba(234, 179, 8, 0.7)',
+                        'rgba(59, 130, 246, 0.7)',
+                        'rgba(239, 68, 68, 0.7)'
+                    ],
+                    borderColor: [
+                        'rgba(22, 163, 74, 1)',
+                        'rgba(234, 179, 8, 1)',
+                        'rgba(59, 130, 246, 1)',
+                        'rgba(239, 68, 68, 1)'
+                    ],
+                    borderWidth: 1
+                }]
+            };
+
+            if (rekapChart) {
+                rekapChart.data = chartData;
+                rekapChart.update();
+            } else {
+                rekapChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: chartData,
+                    options: {
+                        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+                        responsive: true,
+                        plugins: { legend: { display: false } }
+                    }
+                });
+            }
+        }
+        
+        function renderRekapTabel(data) {
+            rekapTabelBody.innerHTML = '';
+            const isDaily = laporanTypeSelect.value === 'harian';
+
+            if (Object.keys(data).length === 0) {
+                 rekapTabelBody.innerHTML = `<tr><td colspan="${isDaily ? 6 : 5}" class="text-center py-4 text-gray-500">Tidak ada data rekapitulasi.</td></tr>`;
+                 return;
+            }
+            for (const kelas in data) {
+                const d = data[kelas];
+                const row = document.createElement('tr');
+                row.className = 'text-center';
+                
+                let editButtonHtml = '';
+                if (isDaily) {
+                    editButtonHtml = `<td class="px-4 py-2"><button data-kelas="${kelas}" class="edit-absensi-btn text-sm bg-indigo-500 text-white py-1 px-3 rounded hover:bg-indigo-600">Edit</button></td>`;
+                }
+
+                row.innerHTML = `
+                    <td class="px-4 py-2 font-medium text-left">${kelas}</td>
+                    <td class="px-4 py-2">${d.Hadir || 0}</td>
+                    <td class="px-4 py-2">${d.Sakit || 0}</td>
+                    <td class="px-4 py-2">${d.Izin || 0}</td>
+                    <td class="px-4 py-2">${d.Alpa || 0}</td>
+                    ${editButtonHtml}
+                `;
+                if(isDaily) {
+                    row.querySelector('.edit-absensi-btn').addEventListener('click', handleEditAbsensi);
+                }
+                rekapTabelBody.appendChild(row);
+            }
+        }
+        
+        function handlePrint() {
+            const printContent = document.getElementById('rekap-tabel-container').cloneNode(true);
+            const reportDate = new Date(laporanTanggalInput.value).toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            const reportTitle = document.createElement('h3');
+            reportTitle.className = 'text-center font-bold text-xl mb-4';
+            reportTitle.textContent = `Laporan Absensi ${laporanTypeSelect.value === 'harian' ? 'Harian' : 'Bulanan'} - ${reportDate}`;
+            
+            const printAreaContent = document.getElementById('print-content');
+            printAreaContent.innerHTML = '';
+            printAreaContent.appendChild(reportTitle);
+            printAreaContent.appendChild(printContent);
+            
+            window.print();
+        }
+
+        // --- Bagian Database Siswa ---
+        function applySiswaFilters() {
+            const searchTerm = searchSiswaInput.value.toLowerCase();
+            const selectedKelas = filterKelasSelect.value;
+
+            let filteredStudents = allStudents;
+
+            if (selectedKelas) {
+                filteredStudents = filteredStudents.filter(s => s.kelas === selectedKelas);
+            }
+
+            if (searchTerm) {
+                filteredStudents = filteredStudents.filter(s => 
+                    s.nama_siswa.toLowerCase().includes(searchTerm) || 
+                    s.nis.includes(searchTerm)
+                );
+            }
+
+            populateDatabaseSiswa(filteredStudents);
+        }
+
+        function populateDatabaseSiswa(students) {
+            databaseSiswaBody.innerHTML = '';
+            if(!students || students.length === 0) {
+                 databaseSiswaBody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-gray-500">Data siswa tidak ditemukan.</td></tr>';
+                return;
+            }
+            
+            const sortedStudents = [...students].sort((a,b) => {
+                if (a.kelas < b.kelas) return -1;
+                if (a.kelas > b.kelas) return 1;
+                return a.no_absen - b.no_absen;
+            });
+
+            sortedStudents.forEach((siswa) => {
+                const row = document.createElement('tr');
+                row.dataset.id = siswa.id;
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${siswa.no_absen}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${siswa.nis}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${siswa.nama_siswa}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${siswa.jenis_kelamin}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${siswa.kelas}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                        <button class="edit-btn text-indigo-600 hover:text-indigo-900">Edit</button>
+                        <button class="delete-btn text-red-600 hover:text-red-900 ml-4">Hapus</button>
+                    </td>
+                `;
+                row.querySelector('.edit-btn').addEventListener('click', () => openSiswaModal(siswa));
+                row.querySelector('.delete-btn').addEventListener('click', () => deleteSiswa(siswa.id, siswa.nama_siswa));
+                databaseSiswaBody.appendChild(row);
+            });
+        }
+
+        function openSiswaModal(siswa = null) {
+            siswaForm.reset();
+            if (siswa) {
+                modalTitle.textContent = 'Edit Data Siswa';
+                document.getElementById('siswa-id').value = siswa.id;
+                document.getElementById('no_absen').value = siswa.no_absen;
+                document.getElementById('nis').value = siswa.nis;
+                document.getElementById('nama_siswa').value = siswa.nama_siswa;
+                document.getElementById('jenis_kelamin').value = siswa.jenis_kelamin;
+                document.getElementById('kelas').value = siswa.kelas;
+            } else {
+                modalTitle.textContent = 'Tambah Data Siswa';
+                document.getElementById('siswa-id').value = '';
+            }
+            siswaModal.classList.remove('hidden');
+        }
+
+        async function saveSiswa() {
+            const siswaData = {
+                id: document.getElementById('siswa-id').value,
+                no_absen: document.getElementById('no_absen').value,
+                nis: document.getElementById('nis').value,
+                nama_siswa: document.getElementById('nama_siswa').value,
+                jenis_kelamin: document.getElementById('jenis_kelamin').value,
+                kelas: document.getElementById('kelas').value.toUpperCase(),
+            };
+            
+            for (const key in siswaData) {
+                if(key !== 'id' && !siswaData[key]){
+                    alert("Semua kolom harus diisi!");
+                    return;
+                }
+            }
+
+            const action = siswaData.id ? 'updateSiswa' : 'addSiswa';
+            const result = await postData(action, { siswa: siswaData });
+
+            if (result) {
+                alert(`Data siswa berhasil ${siswaData.id ? 'diperbarui' : 'ditambahkan'}!`);
+                siswaModal.classList.add('hidden');
+                loadInitialData();
+            }
+        }
+
+        async function deleteSiswa(id, name) {
+            if (confirm(`Apakah Anda yakin ingin menghapus data siswa: ${name}?`)) {
+                const result = await postData('deleteSiswa', { id });
+                if (result) {
+                    alert('Data siswa berhasil dihapus.');
+                    loadInitialData();
+                }
+            }
+        }
+
+        function handleImportExcel(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    const json = XLSX.utils.sheet_to_json(worksheet);
+
+                    if (json.length === 0) {
+                        alert("File Excel kosong atau formatnya tidak sesuai.");
+                        return;
+                    }
+
+                    const requiredColumns = ["No. Absen", "NIS", "Nama Siswa", "Jenis Kelamin", "Kelas"];
+                    const firstRow = json[0];
+                    const missingColumns = requiredColumns.filter(col => !firstRow.hasOwnProperty(col));
+
+                    if (missingColumns.length > 0) {
+                        alert(`Kolom berikut tidak ditemukan di file Excel: ${missingColumns.join(", ")}. Pastikan Anda menggunakan template yang diunduh.`);
+                        return;
+                    }
+                    
+                    const siswaData = json.map(row => ({
+                        no_absen: row['No. Absen'],
+                        nis: row['NIS'],
+                        nama_siswa: row['Nama Siswa'],
+                        jenis_kelamin: row['Jenis Kelamin'],
+                        kelas: row['Kelas']
+                    }));
+                    
+                    const validSiswaData = siswaData.filter(s => s.nis && s.nama_siswa);
+                     if (validSiswaData.length === 0) {
+                         alert("Tidak ada data siswa yang valid untuk diimpor. Pastikan kolom NIS dan Nama Siswa terisi.");
+                         return;
+                    }
+
+                    if(confirm(`Anda akan mengimpor ${validSiswaData.length} data siswa yang valid. Ini akan menggantikan semua data yang ada. Lanjutkan?`)){
+                        const result = await postData('importSiswa', { siswa: validSiswaData });
+                        if(result) {
+                            alert('Impor data siswa berhasil!');
+                            loadInitialData();
+                        }
+                    }
+                } catch (error) {
+                    console.error("Error importing Excel:", error);
+                    alert("Terjadi kesalahan saat membaca file Excel. Pastikan format file benar.");
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function downloadXlsTemplate() {
+            const data = [
+                ["No. Absen", "NIS", "Nama Siswa", "Jenis Kelamin", "Kelas"],
+                [1, "12345", "CONTOH SISWA 1", "L", "7A"],
+                [2, "12346", "CONTOH SISWA 2", "P", "7B"]
+            ];
+
+            const ws = XLSX.utils.aoa_to_sheet(data);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "DataSiswa");
+            
+            XLSX.writeFile(wb, "TemplateSiswa.xls", { bookType: 'xls' });
+        }
+
+        // Jalankan aplikasi
+        init();
+    </script>
+</body>
+</html>
+" selected, I'd like you to answer my query, "kenapa ketika pilih kelas tidak muncul data siswanya".
+
